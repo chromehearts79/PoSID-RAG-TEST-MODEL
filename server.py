@@ -87,6 +87,18 @@ def config() -> dict[str, Any]:
             "embedding_model": env("OPENAI_EMBEDDING_MODEL", "text-embedding-3-small"),
             "api_style": env("OPENAI_API_STYLE", "responses"),
         },
+        "openrouter": {
+            "api_key_present": bool(env("OPENROUTER_API_KEY")),
+            "model": env("OPENROUTER_MODEL", "openai/gpt-5-mini"),
+        },
+        "cohere": {
+            "api_key_present": bool(env("COHERE_API_KEY")),
+            "rerank_model": env("COHERE_RERANK_MODEL", "rerank-v3.5"),
+        },
+        "chat": {
+            "provider": active_chat_provider(),
+            "configured_provider": env("CHAT_PROVIDER", "auto"),
+        },
         "supabase": {
             "url_present": bool(env("SUPABASE_URL")),
             "key_present": supabase_key_present,
@@ -94,7 +106,9 @@ def config() -> dict[str, Any]:
         },
         "retrieval": {
             "mode": env("RETRIEVAL_MODE", "rest"),
+            "default_rag_mode": env("DEFAULT_RAG_MODE", "naive"),
             "top_k": env_int("TOP_K", 5),
+            "rerank_candidate_count": env_int("RERANK_CANDIDATE_COUNT", 12),
             "max_context_chars": env_int("MAX_CONTEXT_CHARS", 14000),
             "max_table_rows": env_int("MAX_TABLE_ROWS", 1000),
         },
@@ -147,7 +161,16 @@ def json_get(url: str, headers: dict[str, str], timeout: int = 90) -> Any:
         raise ExternalAPIError(f"Network error while calling {url}: {exc.reason}") from exc
 
 
-def require_env() -> None:
+def active_chat_provider() -> str:
+    provider = env("CHAT_PROVIDER", "auto").lower()
+    if provider == "auto":
+        if env("OPENROUTER_API_KEY"):
+            return "openrouter"
+        return "openai"
+    return provider
+
+
+def require_env(rag_mode: str = "naive") -> None:
     missing = []
     if not env("OPENAI_API_KEY"):
         missing.append("OPENAI_API_KEY")
@@ -155,6 +178,10 @@ def require_env() -> None:
         missing.append("SUPABASE_URL")
     if not (env("SUPABASE_SERVICE_ROLE_KEY") or env("SUPABASE_ANON_KEY")):
         missing.append("SUPABASE_SERVICE_ROLE_KEY or SUPABASE_ANON_KEY")
+    if active_chat_provider() == "openrouter" and not env("OPENROUTER_API_KEY"):
+        missing.append("OPENROUTER_API_KEY")
+    if rag_mode == "advanced" and not env("COHERE_API_KEY"):
+        missing.append("COHERE_API_KEY")
     if missing:
         raise ExternalAPIError("Missing environment values: " + ", ".join(missing), status=400)
 
@@ -163,6 +190,28 @@ def openai_headers() -> dict[str, str]:
     return {
         "Authorization": f"Bearer {env('OPENAI_API_KEY')}",
         "Content-Type": "application/json",
+    }
+
+
+def openrouter_headers() -> dict[str, str]:
+    headers = {
+        "Authorization": f"Bearer {env('OPENROUTER_API_KEY')}",
+        "Content-Type": "application/json",
+    }
+    site_url = env("OPENROUTER_SITE_URL")
+    app_name = env("OPENROUTER_APP_NAME", "Supabase RAG Compare")
+    if site_url:
+        headers["HTTP-Referer"] = site_url
+    if app_name:
+        headers["X-Title"] = app_name
+    return headers
+
+
+def cohere_headers() -> dict[str, str]:
+    return {
+        "Authorization": f"Bearer {env('COHERE_API_KEY')}",
+        "Content-Type": "application/json",
+        "X-Client-Name": env("COHERE_CLIENT_NAME", "supabase-rag-compare"),
     }
 
 
@@ -228,39 +277,114 @@ def call_openai_chat_completions(system_prompt: str, user_prompt: str) -> str:
     return extract_response_text(response)
 
 
-def generate_answer(question: str, table: str, chunks: list[dict[str, Any]]) -> tuple[str, int, str]:
+def call_openrouter_chat_completions(system_prompt: str, user_prompt: str) -> str:
+    payload = {
+        "model": env("OPENROUTER_MODEL", "openai/gpt-5-mini"),
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "max_tokens": env_int("MAX_OUTPUT_TOKENS", 1200),
+        "temperature": 0.2,
+    }
+    response = json_request("https://openrouter.ai/api/v1/chat/completions", payload, openrouter_headers())
+    return extract_response_text(response)
+
+
+def generate_answer(question: str, table: str, chunks: list[dict[str, Any]], rag_mode: str) -> tuple[str, int, str, str]:
     start = time.perf_counter()
     max_context_chars = env_int("MAX_CONTEXT_CHARS", 14000)
     context = format_context(chunks, max_context_chars)
+    rag_description = "Advanced RAG with Cohere reranking" if rag_mode == "advanced" else "Naive RAG"
     system_prompt = (
         "너는 검색 증강 생성(RAG) 답변기다. 제공된 컨텍스트만 근거로 한국어로 답변한다. "
         "근거가 부족하면 부족하다고 말하고 추측하지 않는다. 답변 끝에 사용한 청크 id를 간단히 적는다."
     )
     user_prompt = (
         f"질문:\n{question}\n\n"
+        f"RAG 방식:\n{rag_description}\n\n"
         f"검색 테이블:\n{table}\n\n"
         f"컨텍스트:\n{context if context else '검색된 컨텍스트 없음'}"
     )
 
-    api_style = env("OPENAI_API_STYLE", "responses").lower()
-    if api_style == "chat_completions":
-        text = call_openai_chat_completions(system_prompt, user_prompt)
+    chat_provider = active_chat_provider()
+    if chat_provider == "openrouter":
+        text = call_openrouter_chat_completions(system_prompt, user_prompt)
         used_style = "chat_completions"
-    elif api_style == "auto":
-        try:
-            text = call_openai_responses(system_prompt, user_prompt)
-            used_style = "responses"
-        except ExternalAPIError as exc:
-            if exc.status and exc.status >= 500:
-                raise
-            text = call_openai_chat_completions(system_prompt, user_prompt)
-            used_style = "chat_completions"
     else:
-        text = call_openai_responses(system_prompt, user_prompt)
-        used_style = "responses"
+        api_style = env("OPENAI_API_STYLE", "responses").lower()
+        if api_style == "chat_completions":
+            text = call_openai_chat_completions(system_prompt, user_prompt)
+            used_style = "openai_chat_completions"
+        elif api_style == "auto":
+            try:
+                text = call_openai_responses(system_prompt, user_prompt)
+                used_style = "openai_responses"
+            except ExternalAPIError as exc:
+                if exc.status and exc.status >= 500:
+                    raise
+                text = call_openai_chat_completions(system_prompt, user_prompt)
+                used_style = "openai_chat_completions"
+        else:
+            text = call_openai_responses(system_prompt, user_prompt)
+            used_style = "openai_responses"
 
     elapsed_ms = round((time.perf_counter() - start) * 1000)
-    return text, elapsed_ms, used_style
+    return text, elapsed_ms, used_style, chat_provider
+
+
+def cohere_rerank(question: str, chunks: list[dict[str, Any]], top_k: int) -> tuple[list[dict[str, Any]], int]:
+    start = time.perf_counter()
+    if not chunks:
+        return [], 0
+
+    documents = [format_rerank_document(chunk) for chunk in chunks]
+    payload = {
+        "model": env("COHERE_RERANK_MODEL", "rerank-v3.5"),
+        "query": question,
+        "documents": documents,
+        "top_n": min(top_k, len(documents)),
+        "max_tokens_per_doc": env_int("COHERE_MAX_TOKENS_PER_DOC", 2048),
+    }
+    response = json_request("https://api.cohere.com/v2/rerank", payload, cohere_headers())
+    results = response.get("results") if isinstance(response, dict) else None
+    if not isinstance(results, list):
+        raise ExternalAPIError("Unexpected Cohere rerank response", payload=response)
+
+    reranked: list[dict[str, Any]] = []
+    for rank, item in enumerate(results, start=1):
+        if not isinstance(item, dict):
+            continue
+        index = item.get("index")
+        if not isinstance(index, int) or index < 0 or index >= len(chunks):
+            continue
+        chunk = dict(chunks[index])
+        vector_score = chunk.get("score")
+        relevance_score = item.get("relevance_score")
+        chunk["rank"] = rank
+        chunk["vector_rank"] = chunks[index].get("rank")
+        chunk["vector_score"] = vector_score
+        if isinstance(relevance_score, (int, float)):
+            chunk["score"] = float(relevance_score)
+            chunk["rerank_score"] = float(relevance_score)
+        reranked.append(chunk)
+
+    elapsed_ms = round((time.perf_counter() - start) * 1000)
+    return reranked, elapsed_ms
+
+
+def format_rerank_document(chunk: dict[str, Any]) -> str:
+    metadata = chunk.get("metadata") or {}
+    metadata_lines = []
+    if isinstance(metadata, dict):
+        for key in ("document_title", "source", "chapter", "section", "heading_title", "source_path"):
+            value = metadata.get(key)
+            if value:
+                metadata_lines.append(f"{key}: {value}")
+    content = str(chunk.get("content") or "")
+    if metadata_lines:
+        return "\n".join(metadata_lines) + "\n\n" + content
+    return content
 
 
 def supabase_key() -> str:
@@ -411,37 +535,64 @@ def format_context(chunks: list[dict[str, Any]], max_chars: int) -> str:
     return "\n---\n".join(parts)
 
 
-def summarize_stats(chunks: list[dict[str, Any]], retrieval_ms: int, generation_ms: int) -> dict[str, Any]:
+def summarize_stats(
+    chunks: list[dict[str, Any]],
+    retrieval_ms: int,
+    generation_ms: int,
+    rerank_ms: int = 0,
+    candidate_count: int | None = None,
+) -> dict[str, Any]:
     scores = [chunk["score"] for chunk in chunks if isinstance(chunk.get("score"), (int, float))]
     return {
         "chunk_count": len(chunks),
+        "candidate_count": candidate_count if candidate_count is not None else len(chunks),
         "max_score": max(scores) if scores else None,
         "avg_score": (sum(scores) / len(scores)) if scores else None,
         "retrieval_ms": retrieval_ms,
+        "rerank_ms": rerank_ms,
         "generation_ms": generation_ms,
-        "total_ms": retrieval_ms + generation_ms,
+        "total_ms": retrieval_ms + rerank_ms + generation_ms,
         "context_chars": sum(len(str(chunk.get("content") or "")) for chunk in chunks),
     }
 
 
-def run_candidate(candidate: Candidate, question: str, embedding: list[float], top_k: int) -> dict[str, Any]:
+def retrieve_candidate_chunks(candidate: Candidate, embedding: list[float], count: int) -> tuple[list[dict[str, Any]], int, str]:
+    retrieval_mode = env("RETRIEVAL_MODE", "rest").lower()
+    if retrieval_mode == "rpc":
+        chunks, retrieval_ms = supabase_rpc(candidate, embedding, count)
+    else:
+        chunks, retrieval_ms = supabase_rest_similarity(candidate, embedding, count)
+    return chunks, retrieval_ms, retrieval_mode
+
+
+def run_candidate(candidate: Candidate, question: str, embedding: list[float], top_k: int, rag_mode: str) -> dict[str, Any]:
     total_start = time.perf_counter()
     try:
-        retrieval_mode = env("RETRIEVAL_MODE", "rest").lower()
-        if retrieval_mode == "rpc":
-            chunks, retrieval_ms = supabase_rpc(candidate, embedding, top_k)
+        rerank_ms = 0
+        retrieval_count = top_k
+        if rag_mode == "advanced":
+            retrieval_count = max(top_k, env_int("RERANK_CANDIDATE_COUNT", 12))
+
+        chunks, retrieval_ms, retrieval_mode = retrieve_candidate_chunks(candidate, embedding, retrieval_count)
+
+        candidate_count = len(chunks)
+        if rag_mode == "advanced":
+            chunks, rerank_ms = cohere_rerank(question, chunks, top_k)
         else:
-            chunks, retrieval_ms = supabase_rest_similarity(candidate, embedding, top_k)
-        answer, generation_ms, api_style = generate_answer(question, candidate.table, chunks)
+            chunks = chunks[:top_k]
+
+        answer, generation_ms, api_style, chat_provider = generate_answer(question, candidate.table, chunks, rag_mode)
         return {
             "label": candidate.label,
             "table": candidate.table,
             "rpc": candidate.rpc,
             "chunking": candidate.chunking,
+            "rag_mode": rag_mode,
             "retrieval_mode": retrieval_mode,
+            "chat_provider": chat_provider,
             "answer": answer,
             "chunks": chunks,
-            "stats": summarize_stats(chunks, retrieval_ms, generation_ms),
+            "stats": summarize_stats(chunks, retrieval_ms, generation_ms, rerank_ms, candidate_count),
             "api_style": api_style,
             "ok": True,
             "total_wall_ms": round((time.perf_counter() - total_start) * 1000),
@@ -452,6 +603,7 @@ def run_candidate(candidate: Candidate, question: str, embedding: list[float], t
             "table": candidate.table,
             "rpc": candidate.rpc,
             "chunking": candidate.chunking,
+            "rag_mode": rag_mode,
             "ok": False,
             "error": exc.to_dict(),
             "chunks": [],
@@ -460,8 +612,11 @@ def run_candidate(candidate: Candidate, question: str, embedding: list[float], t
         }
 
 
-def ask(question: str, top_k: int) -> dict[str, Any]:
-    require_env()
+def ask(question: str, top_k: int, rag_mode: str) -> dict[str, Any]:
+    rag_mode = rag_mode.lower().strip()
+    if rag_mode not in {"naive", "advanced"}:
+        rag_mode = env("DEFAULT_RAG_MODE", "naive").lower()
+    require_env(rag_mode)
     if not question.strip():
         raise ExternalAPIError("Question is empty", status=400)
 
@@ -475,7 +630,10 @@ def ask(question: str, top_k: int) -> dict[str, Any]:
 
     results: list[dict[str, Any]] = []
     with ThreadPoolExecutor(max_workers=2) as executor:
-        futures = [executor.submit(run_candidate, candidate, question, embedding, top_k) for candidate in candidates]
+        futures = [
+            executor.submit(run_candidate, candidate, question, embedding, top_k, rag_mode)
+            for candidate in candidates
+        ]
         for future in as_completed(futures):
             results.append(future.result())
 
@@ -484,6 +642,7 @@ def ask(question: str, top_k: int) -> dict[str, Any]:
 
     return {
         "question": question,
+        "rag_mode": rag_mode,
         "top_k": top_k,
         "embedding_ms": embedding_ms,
         "total_ms": round((time.perf_counter() - started) * 1000),
@@ -527,7 +686,8 @@ class Handler(BaseHTTPRequestHandler):
             data = self.read_json()
             question = str(data.get("question", ""))
             top_k = int(data.get("top_k") or env_int("TOP_K", 5))
-            self.send_json(ask(question, top_k))
+            rag_mode = str(data.get("rag_mode") or env("DEFAULT_RAG_MODE", "naive"))
+            self.send_json(ask(question, top_k, rag_mode))
         except ExternalAPIError as exc:
             self.send_json({"ok": False, "error": exc.to_dict()}, status=exc.status or 500)
         except Exception as exc:

@@ -7,13 +7,14 @@
 
 ## 구현 방식
 
-이 프로젝트는 Naive RAG 비교 도구입니다.
+이 프로젝트는 Naive RAG와 Advanced RAG를 선택해서 비교할 수 있는 도구입니다.
 
 1. 사용자 질문을 OpenAI embedding 모델로 임베딩합니다.
 2. Supabase의 `posid_test`, `posid_test2` 테이블에서 청크와 임베딩을 가져옵니다.
-3. 서버에서 cosine similarity를 계산해 각 테이블별 Top K 청크를 고릅니다.
-4. 각 테이블의 검색 결과만 컨텍스트로 사용해 `gpt-5-mini`가 답변합니다.
-5. 두 답변, 유사도, 응답 시간, 근거 청크를 화면에서 나란히 비교합니다.
+3. Naive RAG는 vector similarity 기준으로 각 테이블별 Top K 청크를 고릅니다.
+4. Advanced RAG는 더 많은 후보 청크를 가져온 뒤 Cohere Rerank로 재정렬합니다.
+5. 각 테이블의 검색 결과만 컨텍스트로 사용해 OpenRouter의 `openai/gpt-5-mini`가 답변합니다.
+6. 두 답변, 유사도 또는 rerank 점수, 응답 시간, 근거 청크를 화면에서 나란히 비교합니다.
 
 기본 검색 모드는 `RETRIEVAL_MODE=rest`라서 Supabase RPC 함수 없이 실행됩니다. `sql/setup_match_functions.sql`은 DB 내부 검색을 쓰고 싶을 때만 필요합니다.
 
@@ -32,6 +33,8 @@ python3 server.py
 ## 필요한 값
 
 - `OPENAI_API_KEY`
+- `OPENROUTER_API_KEY`
+- `COHERE_API_KEY`
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 
@@ -41,10 +44,11 @@ Supabase RLS와 RPC 권한을 직접 열어 둔 경우에는 `SUPABASE_ANON_KEY`
 
 ## 기본 모델
 
-- Chat: `gpt-5-mini`
+- Chat: `openai/gpt-5-mini` via OpenRouter
 - Embedding: `text-embedding-3-small`
+- Rerank: `rerank-v3.5` via Cohere
 
-다른 정확한 모델 slug를 쓰려면 `.env`에서 `OPENAI_CHAT_MODEL`, `OPENAI_EMBEDDING_MODEL`만 바꾸면 됩니다.
+다른 정확한 모델 slug를 쓰려면 `.env`에서 `OPENROUTER_MODEL`, `OPENAI_EMBEDDING_MODEL`, `COHERE_RERANK_MODEL`을 바꾸면 됩니다.
 
 ## 테이블 전제
 
@@ -85,6 +89,8 @@ git status --short --ignored
 온라인 데모 URL이 필요하면 Render, Railway, Fly.io 같은 Python 서버 호스팅을 사용합니다. 배포 환경 변수에는 아래 값을 등록합니다.
 
 - `OPENAI_API_KEY`
+- `OPENROUTER_API_KEY`
+- `COHERE_API_KEY`
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `HOST=0.0.0.0`

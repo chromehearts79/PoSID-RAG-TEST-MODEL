@@ -2,6 +2,7 @@ const statusGrid = document.querySelector("#statusGrid");
 const askButton = document.querySelector("#askButton");
 const questionInput = document.querySelector("#question");
 const topKInput = document.querySelector("#topK");
+const ragModeInput = document.querySelector("#ragMode");
 const compareGrid = document.querySelector("#compareGrid");
 const metrics = document.querySelector("#metrics");
 const metricTemplate = document.querySelector("#metricTemplate");
@@ -37,14 +38,17 @@ async function loadConfig() {
   const response = await fetch("/api/config");
   appConfig = await response.json();
   topKInput.value = appConfig.retrieval.top_k || 5;
+  ragModeInput.value = appConfig.retrieval.default_rag_mode || "naive";
   renderStatus(appConfig);
   renderEmptyPanels(appConfig.candidates);
 }
 
 function renderStatus(config) {
   const parts = [
-    statusChip(`chat ${config.openai.chat_model}`, config.openai.api_key_present),
+    statusChip(`chat ${config.chat.provider}`, config.chat.provider === "openrouter" ? config.openrouter.api_key_present : config.openai.api_key_present),
+    statusChip(`OpenRouter ${config.openrouter.model}`, config.openrouter.api_key_present),
     statusChip(`embed ${config.openai.embedding_model}`, config.openai.api_key_present),
+    statusChip(`Cohere ${config.cohere.rerank_model}`, config.cohere.api_key_present),
     statusChip("OpenAI key", config.openai.api_key_present),
     statusChip("Supabase URL", config.supabase.url_present),
     statusChip("Supabase key", config.supabase.key_present),
@@ -105,7 +109,11 @@ async function ask() {
     const response = await fetch("/api/ask", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ question, top_k: Number(topKInput.value || 5) }),
+      body: JSON.stringify({
+        question,
+        top_k: Number(topKInput.value || 5),
+        rag_mode: ragModeInput.value || "naive",
+      }),
     });
     const data = await response.json();
     if (!response.ok || data.ok === false) {
@@ -155,6 +163,16 @@ function renderMetrics(data) {
       scale: (value) => Math.max(0, Math.min(1, (value || 0) / Number(data.top_k || 1))),
     },
     {
+      title: "Rerank 시간",
+      a: a?.stats?.rerank_ms,
+      b: b?.stats?.rerank_ms,
+      format: formatMs,
+      scale: (value) => {
+        const max = Math.max(a?.stats?.rerank_ms || 0, b?.stats?.rerank_ms || 0, 1);
+        return Math.max(0.04, Math.min(1, (value || 0) / max));
+      },
+    },
+    {
       title: "총 응답 시간",
       a: a?.stats?.total_ms,
       b: b?.stats?.total_ms,
@@ -171,8 +189,8 @@ function renderMetrics(data) {
   const footer = document.createElement("div");
   footer.className = "metric-row";
   footer.innerHTML = `
-    <div class="metric-title">공통 임베딩</div>
-    <div class="metric-value" style="text-align:left">${formatMs(data.embedding_ms)} · 전체 ${formatMs(data.total_ms)}</div>
+    <div class="metric-title">${escapeHtml((data.rag_mode || "naive").toUpperCase())}</div>
+    <div class="metric-value" style="text-align:left">공통 임베딩 ${formatMs(data.embedding_ms)} · 전체 ${formatMs(data.total_ms)}</div>
   `;
   metrics.appendChild(footer);
   metrics.hidden = false;
@@ -214,10 +232,11 @@ ${escapeHtml(JSON.stringify(result.error?.payload || {}, null, 2))}</div>
           <span class="label-pill ${labelClass}">${escapeHtml(result.label)}</span>
           <span class="chunking-name">${escapeHtml(result.chunking || "")}</span>
           <h2>${escapeHtml(result.table)}</h2>
-          <p class="rpc-name">${escapeHtml(result.retrieval_mode || "rpc")} · ${escapeHtml(result.rpc)} · ${escapeHtml(result.api_style)}</p>
+          <p class="rpc-name">${escapeHtml(result.rag_mode || "naive")} · ${escapeHtml(result.retrieval_mode || "rpc")} · ${escapeHtml(result.rpc)} · ${escapeHtml(result.chat_provider || "")} · ${escapeHtml(result.api_style)}</p>
         </div>
         <div class="statline">
           <span class="chip">${result.stats.chunk_count} chunks</span>
+          <span class="chip">${result.stats.candidate_count} candidates</span>
           <span class="chip">max ${formatNumber(result.stats.max_score, 4)}</span>
           <span class="chip">${formatMs(result.stats.total_ms)}</span>
         </div>
