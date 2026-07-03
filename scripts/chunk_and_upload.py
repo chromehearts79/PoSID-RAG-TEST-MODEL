@@ -203,6 +203,8 @@ def hierarchical_chunks(text: str) -> list[Chunk]:
         if match:
             level = len(match.group(1))
             heading = clean_heading(match.group(2))
+            if heading.startswith("문서명:"):
+                continue
             if level <= 3:
                 flush()
                 current_heading = heading

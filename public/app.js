@@ -52,6 +52,7 @@ function renderStatus(config) {
     statusChip("OpenAI key", config.openai.api_key_present),
     statusChip("Supabase URL", config.supabase.url_present),
     statusChip("Supabase key", config.supabase.key_present),
+    statusChip(`retrieval ${config.retrieval.mode}`, null),
     statusChip(`schema ${config.supabase.schema}`, null),
   ];
   statusGrid.innerHTML = parts.join("");

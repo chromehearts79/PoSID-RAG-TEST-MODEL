@@ -105,7 +105,7 @@ def config() -> dict[str, Any]:
             "schema": env("SUPABASE_SCHEMA", "public"),
         },
         "retrieval": {
-            "mode": env("RETRIEVAL_MODE", "rest"),
+            "mode": env("RETRIEVAL_MODE", "auto").lower(),
             "default_rag_mode": env("DEFAULT_RAG_MODE", "naive"),
             "top_k": env_int("TOP_K", 5),
             "rerank_candidate_count": env_int("RERANK_CANDIDATE_COUNT", 12),
@@ -557,12 +557,22 @@ def summarize_stats(
 
 
 def retrieve_candidate_chunks(candidate: Candidate, embedding: list[float], count: int) -> tuple[list[dict[str, Any]], int, str]:
-    retrieval_mode = env("RETRIEVAL_MODE", "rest").lower()
+    retrieval_mode = env("RETRIEVAL_MODE", "auto").lower()
     if retrieval_mode == "rpc":
         chunks, retrieval_ms = supabase_rpc(candidate, embedding, count)
-    else:
+        return chunks, retrieval_ms, retrieval_mode
+    if retrieval_mode == "rest":
         chunks, retrieval_ms = supabase_rest_similarity(candidate, embedding, count)
-    return chunks, retrieval_ms, retrieval_mode
+        return chunks, retrieval_ms, retrieval_mode
+
+    start = time.perf_counter()
+    try:
+        chunks, retrieval_ms = supabase_rpc(candidate, embedding, count)
+        return chunks, retrieval_ms, "rpc"
+    except ExternalAPIError:
+        chunks, _ = supabase_rest_similarity(candidate, embedding, count)
+        retrieval_ms = round((time.perf_counter() - start) * 1000)
+        return chunks, retrieval_ms, "rest_fallback"
 
 
 def run_candidate(candidate: Candidate, question: str, embedding: list[float], top_k: int, rag_mode: str) -> dict[str, Any]:
@@ -664,16 +674,22 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "RAGCompare/1.0"
 
     def do_GET(self) -> None:
+        self.handle_get(send_body=True)
+
+    def do_HEAD(self) -> None:
+        self.handle_get(send_body=False)
+
+    def handle_get(self, send_body: bool) -> None:
         parsed = urlparse(self.path)
         if parsed.path == "/api/config":
-            self.send_json(config())
+            self.send_json(config(), send_body=send_body)
             return
         if parsed.path in {"/", "/index.html"}:
-            self.serve_file(PUBLIC_DIR / "index.html")
+            self.serve_file(PUBLIC_DIR / "index.html", send_body=send_body)
             return
         static_path = (PUBLIC_DIR / parsed.path.lstrip("/")).resolve()
         if PUBLIC_DIR in static_path.parents and static_path.exists() and static_path.is_file():
-            self.serve_file(static_path)
+            self.serve_file(static_path, send_body=send_body)
             return
         self.send_error(404, "Not found")
 
@@ -701,22 +717,24 @@ class Handler(BaseHTTPRequestHandler):
             return {}
         return json.loads(raw)
 
-    def send_json(self, data: Any, status: int = 200) -> None:
+    def send_json(self, data: Any, status: int = 200, send_body: bool = True) -> None:
         encoded = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(encoded)))
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
-        self.wfile.write(encoded)
+        if send_body:
+            self.wfile.write(encoded)
 
-    def serve_file(self, path: Path) -> None:
+    def serve_file(self, path: Path, send_body: bool = True) -> None:
         data = path.read_bytes()
         self.send_response(200)
         self.send_header("Content-Type", MIME_TYPES.get(path.suffix, "application/octet-stream"))
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
-        self.wfile.write(data)
+        if send_body:
+            self.wfile.write(data)
 
     def log_message(self, fmt: str, *args: Any) -> None:
         print(f"{self.address_string()} - {fmt % args}")

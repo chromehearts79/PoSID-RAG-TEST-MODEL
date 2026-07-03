@@ -44,6 +44,9 @@
 
 - 원천 문서: `docs/source/posid_recruitment_notice.md`
 - 청킹/업로드 스크립트: `scripts/chunk_and_upload.py`
+- Supabase SQL: `sql/setup_match_functions.sql`
+
+Supabase SQL Editor에서 `sql/setup_match_functions.sql`을 실행하면 `posid_test`, `posid_test2` 테이블과 `match_posid_test`, `match_posid_test2` 검색 함수가 준비됩니다.
 
 스크립트는 기본적으로 Supabase에 쓰지 않는 dry-run으로 동작합니다.
 
@@ -71,14 +74,14 @@ python3 scripts/chunk_and_upload.py --mode both --upload --reset
 | :---- | :---- | :---- | :---- |
 | 본인 기관 양식과 유사한 10장 이내 문서 | 우체국금융개발원 채용공고 문서를 대상으로 질의응답 구성 | `docs/source/posid_recruitment_notice.md` | 충족 |
 | 청킹 기법 활용 | A는 Semantic chunking, B는 Hierarchical chunking으로 비교 | `scripts/chunk_and_upload.py`, `CHUNKING_A`, `CHUNKING_B` | 충족 |
-| Supabase Vector DB 적재 | Supabase에 적재된 두 vector table을 조회해 검색 수행 | `server.py`, `scripts/chunk_and_upload.py`, `sql/setup_match_functions.sql` | 충족 |
+| Supabase Vector DB 적재 | Supabase에 적재된 두 vector table을 조회하고, SQL 파일로 테이블/검색 함수 구성을 제공 | `server.py`, `scripts/chunk_and_upload.py`, `sql/setup_match_functions.sql` | 충족 |
 | Chat Model OpenRouter 활용 | OpenRouter Chat Completions API로 `openai/gpt-5-mini` 호출 | `server.py`의 `call_openrouter_chat_completions()` | 충족 |
 | Cohere Rerank 활용 | Advanced RAG에서 후보 청크를 Cohere `rerank-v3.5`로 재정렬 | `server.py`의 `cohere_rerank()` | 충족 |
 | Naive RAG | vector similarity 기준 Top K 청크를 바로 컨텍스트로 사용 | UI `RAG Mode: Naive`, `run_candidate()` | 충족 |
 | Advanced RAG | 후보 청크 검색 후 Cohere Rerank를 거쳐 Top K 컨텍스트 구성 | UI `RAG Mode: Advanced`, `cohere_rerank()` | 충족 |
 | GitHub Repository 제출 | 소스 코드, README, SQL, 환경변수 템플릿을 repo 형태로 구성 | `.gitignore`, `.env.example`, README | 준비 완료 |
 
-참고: 기본 검색 모드인 `RETRIEVAL_MODE=rest`는 Supabase 테이블에서 청크와 embedding을 가져와 서버에서 cosine similarity를 계산합니다. DB 내부 vector search 방식으로 제출하고 싶으면 `sql/setup_match_functions.sql`을 Supabase SQL Editor에서 실행한 뒤 `.env`의 `RETRIEVAL_MODE=rpc`로 변경하면 됩니다.
+참고: 기본 검색 모드인 `RETRIEVAL_MODE=auto`는 Supabase RPC 함수가 있으면 DB 내부 pgvector 검색을 먼저 사용하고, RPC가 실패하면 서버에서 cosine similarity를 계산하는 REST fallback으로 동작합니다. DB 내부 vector search만 강제하려면 `RETRIEVAL_MODE=rpc`, fallback 없이 서버 계산만 쓰려면 `RETRIEVAL_MODE=rest`로 변경하면 됩니다.
 
 ## 구현 방식
 
@@ -93,12 +96,14 @@ python3 scripts/chunk_and_upload.py --mode both --upload --reset
 
 원천 문서를 다시 적재해야 하는 경우 `scripts/chunk_and_upload.py`가 문서를 Semantic/Hierarchical 방식으로 나누고, OpenAI embedding을 생성한 뒤 `posid_test`, `posid_test2`에 업로드합니다.
 
-기본 검색 모드는 `RETRIEVAL_MODE=rest`라서 Supabase RPC 함수 없이 실행됩니다. `sql/setup_match_functions.sql`은 DB 내부 검색을 쓰고 싶을 때만 필요합니다.
+기본 검색 모드는 `RETRIEVAL_MODE=auto`입니다. `sql/setup_match_functions.sql`을 실행해 둔 경우 Supabase RPC 기반 pgvector 검색을 우선 사용하고, RPC 함수가 없으면 REST 방식으로 자동 대체됩니다.
 
 ## 실행 순서
 
 1. `.env.example`을 `.env`로 복사한 뒤 값을 채웁니다.
-2. 서버를 실행합니다.
+2. Supabase SQL Editor에서 `sql/setup_match_functions.sql`을 실행합니다.
+3. 필요하면 `scripts/chunk_and_upload.py`로 원천 문서를 청킹해 Supabase에 업로드합니다.
+4. 서버를 실행합니다.
 
 ```bash
 cp .env.example .env
@@ -137,6 +142,14 @@ Supabase RLS와 RPC 권한을 직접 열어 둔 경우에는 `SUPABASE_ANON_KEY`
 - `embedding vector(1536)`
 
 임베딩 차원이 다르면 `sql/setup_match_functions.sql`의 `vector(1536)` 값을 테이블 차원에 맞게 바꿔야 합니다.
+
+## 제출 전 체크리스트
+
+- `docs/source/posid_recruitment_notice.md`로 원천 문서를 확인할 수 있습니다.
+- `scripts/chunk_and_upload.py --mode both`로 청킹 결과를 dry-run 확인할 수 있습니다.
+- `sql/setup_match_functions.sql`로 Supabase 테이블과 match 함수를 재구성할 수 있습니다.
+- `RAG Mode: Naive`와 `RAG Mode: Advanced`를 화면에서 선택해 같은 질문을 비교할 수 있습니다.
+- `.env`는 `.gitignore`에 포함되어 API 키가 GitHub에 올라가지 않습니다.
 
 ## GitHub 제출
 
@@ -191,7 +204,7 @@ git status --short --ignored
 - `OPENROUTER_MODEL=openai/gpt-5-mini`
 - `OPENAI_EMBEDDING_MODEL=text-embedding-3-small`
 - `COHERE_RERANK_MODEL=rerank-v3.5`
-- `RETRIEVAL_MODE=rest`
+- `RETRIEVAL_MODE=auto`
 - `TABLE_A=posid_test`
 - `TABLE_B=posid_test2`
 - `CHUNKING_A=Semantic`

@@ -19,7 +19,7 @@ services:
       - key: COHERE_RERANK_MODEL
         value: rerank-v3.5
       - key: RETRIEVAL_MODE
-        value: rest
+        value: auto
       - key: DEFAULT_RAG_MODE
         value: naive
       - key: TABLE_A
