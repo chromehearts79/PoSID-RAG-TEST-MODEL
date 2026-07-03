@@ -1,6 +1,6 @@
-# 우체국금융개발원 채용공고 청킹 성능비교
+# 우체국금융개발원 채용공고 RAG 구현
 
-`posid_test`와 `posid_test2`를 같은 질문으로 각각 검색하고, 각 검색 결과만으로 답변을 생성해 청킹 품질을 비교하는 로컬 서버입니다.
+`posid_test`와 `posid_test2`를 같은 질문으로 각각 검색하고, 각 검색 결과만으로 답변을 생성해 RAG 기반 질의응답과 청킹 품질을 비교하는 로컬 서버입니다.
 
 - A: `posid_test` / Semantic chunking
 - B: `posid_test2` / Hierarchical chunking
