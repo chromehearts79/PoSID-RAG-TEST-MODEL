@@ -130,7 +130,9 @@ git status --short --ignored
 
 `!! .env`처럼 ignored로 보여야 정상입니다. `A .env`로 보이면 커밋하면 안 됩니다.
 
-## 배포 참고
+## 선택 사항: 온라인 배포
+
+과제 제출은 GitHub repository 주소와 README 실행 방법만으로 충분합니다. 아래 내용은 별도의 온라인 데모 URL이 필요한 경우에만 참고합니다.
 
 이 앱은 OpenAI와 Supabase 키를 서버에서 사용하므로 GitHub Pages 같은 정적 호스팅만으로는 실행할 수 없습니다.
 
@@ -168,10 +170,10 @@ git status --short --ignored
 
 `PORT`는 Render가 자동으로 제공합니다. 직접 고정값을 넣지 않습니다.
 
-5. 배포가 완료되면 Render가 `https://...onrender.com` 형식의 URL을 발급합니다. 이 URL을 GitHub repository 주소와 함께 제출하면 됩니다.
+5. 배포가 완료되면 Render가 `https://...onrender.com` 형식의 URL을 발급합니다. 온라인 시연이 필요한 경우에만 이 URL을 추가로 공유합니다.
 
 이 저장소에는 `render.yaml`도 포함되어 있어 Render Blueprint 방식으로도 배포할 수 있습니다. `sync: false`로 표시된 API 키들은 Render 화면에서 직접 입력해야 하며, GitHub에 올라가지 않습니다.
 
 주의: 온라인 URL은 공개되므로 접속한 사람이 질문을 실행하면 OpenAI, OpenRouter, Cohere API 사용량이 발생할 수 있습니다. 제출 후 장기간 공개할 필요가 없으면 Render 서비스를 일시 중지하는 것이 안전합니다.
 
-로컬 실행만 제출해도 되는 과제라면 GitHub repo와 README 실행 방법만으로 충분합니다.
+현재 과제 안내 기준으로는 GitHub repository 주소 제출이 핵심이며, 배포 URL은 필수 제출물이 아닙니다.
