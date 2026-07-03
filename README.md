@@ -5,6 +5,28 @@
 - A: `posid_test` / Semantic chunking
 - B: `posid_test2` / Hierarchical chunking
 
+## 실행 화면
+
+![RAG chunking comparison app screenshot](docs/rag-compare-screenshot.png)
+
+## 비교 구조
+
+이 프로젝트는 두 가지 비교 축을 분리해서 구현합니다.
+
+1. **청킹 방식 비교**
+   - A는 `posid_test` 테이블을 사용하며 Semantic chunking 결과입니다.
+   - B는 `posid_test2` 테이블을 사용하며 Hierarchical chunking 결과입니다.
+   - 같은 질문을 A/B 두 테이블에 각각 검색해 어떤 청킹 방식이 더 좋은 근거와 답변을 만드는지 비교합니다.
+
+2. **RAG 방식 선택**
+   - 화면의 `RAG Mode`에서 `Naive` 또는 `Advanced`를 선택합니다.
+   - `Naive`는 vector similarity 기준 Top K 청크를 바로 컨텍스트로 사용합니다.
+   - `Advanced`는 vector similarity로 더 많은 후보 청크를 먼저 가져온 뒤, Cohere Rerank로 재정렬해서 최종 Top K 컨텍스트를 구성합니다.
+
+즉, A/B는 `Naive RAG`와 `Advanced RAG`를 뜻하는 것이 아닙니다. A/B는 청킹 방식 비교이고, `Naive`/`Advanced`는 두 테이블 모두에 동일하게 적용되는 RAG 처리 방식입니다.
+
+예를 들어 `RAG Mode: Naive`를 선택하면 `Semantic chunking + Naive RAG`와 `Hierarchical chunking + Naive RAG`를 비교합니다. `RAG Mode: Advanced`를 선택하면 `Semantic chunking + Advanced RAG`와 `Hierarchical chunking + Advanced RAG`를 비교합니다.
+
 ## 과제 요건 대응표
 
 | 과제 요구사항 | 구현 내용 | 구현 위치 | 충족 여부 |
@@ -101,7 +123,21 @@ git status --short --ignored
 
 이 앱은 OpenAI와 Supabase 키를 서버에서 사용하므로 GitHub Pages 같은 정적 호스팅만으로는 실행할 수 없습니다.
 
-온라인 데모 URL이 필요하면 Render, Railway, Fly.io 같은 Python 서버 호스팅을 사용합니다. 배포 환경 변수에는 아래 값을 등록합니다.
+온라인 데모 URL이 필요하면 Render, Railway, Fly.io 같은 Python 서버 호스팅을 사용합니다. 가장 단순한 방법은 Render Web Service로 배포하는 것입니다.
+
+### Render 배포 순서
+
+1. 이 프로젝트를 GitHub repository에 push합니다.
+2. Render에서 `New > Web Service`를 선택하고 GitHub repository를 연결합니다.
+3. 설정값을 아래처럼 입력합니다.
+
+| 항목 | 값 |
+| :---- | :---- |
+| Runtime | Python |
+| Build Command | `pip install -r requirements.txt` |
+| Start Command | `python3 server.py` |
+
+4. 환경변수를 등록합니다. 값이 비어 있으면 앱은 뜨지만 실제 질문 처리에서 오류가 납니다.
 
 - `OPENAI_API_KEY`
 - `OPENROUTER_API_KEY`
@@ -109,6 +145,22 @@ git status --short --ignored
 - `SUPABASE_URL`
 - `SUPABASE_SERVICE_ROLE_KEY`
 - `HOST=0.0.0.0`
-- `PORT`: 배포 플랫폼이 제공하는 값을 사용
+- `CHAT_PROVIDER=openrouter`
+- `OPENROUTER_MODEL=openai/gpt-5-mini`
+- `OPENAI_EMBEDDING_MODEL=text-embedding-3-small`
+- `COHERE_RERANK_MODEL=rerank-v3.5`
+- `RETRIEVAL_MODE=rest`
+- `TABLE_A=posid_test`
+- `TABLE_B=posid_test2`
+- `CHUNKING_A=Semantic`
+- `CHUNKING_B=Hierarchical`
+
+`PORT`는 Render가 자동으로 제공합니다. 직접 고정값을 넣지 않습니다.
+
+5. 배포가 완료되면 Render가 `https://...onrender.com` 형식의 URL을 발급합니다. 이 URL을 GitHub repository 주소와 함께 제출하면 됩니다.
+
+이 저장소에는 `render.yaml`도 포함되어 있어 Render Blueprint 방식으로도 배포할 수 있습니다. `sync: false`로 표시된 API 키들은 Render 화면에서 직접 입력해야 하며, GitHub에 올라가지 않습니다.
+
+주의: 온라인 URL은 공개되므로 접속한 사람이 질문을 실행하면 OpenAI, OpenRouter, Cohere API 사용량이 발생할 수 있습니다. 제출 후 장기간 공개할 필요가 없으면 Render 서비스를 일시 중지하는 것이 안전합니다.
 
 로컬 실행만 제출해도 되는 과제라면 GitHub repo와 README 실행 방법만으로 충분합니다.

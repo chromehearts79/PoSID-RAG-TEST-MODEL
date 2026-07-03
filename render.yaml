@@ -1,0 +1,50 @@
+services:
+  - type: web
+    name: supabase-rag-compare
+    runtime: python
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: python3 server.py
+    envVars:
+      - key: HOST
+        value: 0.0.0.0
+      - key: CHAT_PROVIDER
+        value: openrouter
+      - key: OPENAI_EMBEDDING_MODEL
+        value: text-embedding-3-small
+      - key: OPENROUTER_MODEL
+        value: openai/gpt-5-mini
+      - key: OPENROUTER_APP_NAME
+        value: POSID RAG Compare
+      - key: COHERE_RERANK_MODEL
+        value: rerank-v3.5
+      - key: RETRIEVAL_MODE
+        value: rest
+      - key: DEFAULT_RAG_MODE
+        value: naive
+      - key: TABLE_A
+        value: posid_test
+      - key: TABLE_B
+        value: posid_test2
+      - key: CHUNKING_A
+        value: Semantic
+      - key: CHUNKING_B
+        value: Hierarchical
+      - key: TOP_K
+        value: 5
+      - key: RERANK_CANDIDATE_COUNT
+        value: 12
+      - key: MAX_CONTEXT_CHARS
+        value: 14000
+      - key: MAX_TABLE_ROWS
+        value: 1000
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: COHERE_API_KEY
+        sync: false
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
