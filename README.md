@@ -5,6 +5,21 @@
 - A: `posid_test` / Semantic chunking
 - B: `posid_test2` / Hierarchical chunking
 
+## 과제 요건 대응표
+
+| 과제 요구사항 | 구현 내용 | 구현 위치 | 충족 여부 |
+| :---- | :---- | :---- | :---- |
+| 본인 기관 양식과 유사한 10장 이내 문서 | 우체국금융개발원 채용공고 문서를 대상으로 질의응답 구성 | Supabase `posid_test`, `posid_test2` | 충족 |
+| 청킹 기법 활용 | A는 Semantic chunking, B는 Hierarchical chunking으로 비교 | `TABLE_A`, `TABLE_B`, `CHUNKING_A`, `CHUNKING_B` | 충족 |
+| Supabase Vector DB 적재 | Supabase에 적재된 두 vector table을 조회해 검색 수행 | `server.py`, `sql/setup_match_functions.sql` | 충족 |
+| Chat Model OpenRouter 활용 | OpenRouter Chat Completions API로 `openai/gpt-5-mini` 호출 | `server.py`의 `call_openrouter_chat_completions()` | 충족 |
+| Cohere Rerank 활용 | Advanced RAG에서 후보 청크를 Cohere `rerank-v3.5`로 재정렬 | `server.py`의 `cohere_rerank()` | 충족 |
+| Naive RAG | vector similarity 기준 Top K 청크를 바로 컨텍스트로 사용 | UI `RAG Mode: Naive`, `run_candidate()` | 충족 |
+| Advanced RAG | 후보 청크 검색 후 Cohere Rerank를 거쳐 Top K 컨텍스트 구성 | UI `RAG Mode: Advanced`, `cohere_rerank()` | 충족 |
+| GitHub Repository 제출 | 소스 코드, README, SQL, 환경변수 템플릿을 repo 형태로 구성 | `.gitignore`, `.env.example`, README | 준비 완료 |
+
+참고: 기본 검색 모드인 `RETRIEVAL_MODE=rest`는 Supabase 테이블에서 청크와 embedding을 가져와 서버에서 cosine similarity를 계산합니다. DB 내부 vector search 방식으로 제출하고 싶으면 `sql/setup_match_functions.sql`을 Supabase SQL Editor에서 실행한 뒤 `.env`의 `RETRIEVAL_MODE=rpc`로 변경하면 됩니다.
+
 ## 구현 방식
 
 이 프로젝트는 Naive RAG와 Advanced RAG를 선택해서 비교할 수 있는 도구입니다.
