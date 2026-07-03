@@ -38,13 +38,40 @@
 
 비교 기준은 단순히 답변 문장만 보는 것이 아니라, 검색된 청크의 유사도 점수, 근거 청크 내용, 답변의 구체성, 질문과 근거의 일치도를 함께 확인하는 방식입니다. 따라서 이 앱은 "어떤 청킹 방식이 더 좋은 답을 만드는가"를 같은 질문 조건에서 비교하기 위한 실험 도구입니다.
 
+## 원천 문서와 적재 스크립트
+
+원천 문서와 Supabase 업로드 과정을 repo 안에서 확인할 수 있도록 포함했습니다.
+
+- 원천 문서: `docs/source/posid_recruitment_notice.md`
+- 청킹/업로드 스크립트: `scripts/chunk_and_upload.py`
+
+스크립트는 기본적으로 Supabase에 쓰지 않는 dry-run으로 동작합니다.
+
+```bash
+python3 scripts/chunk_and_upload.py --mode both
+```
+
+Supabase 테이블을 새로 적재해야 할 때만 `.env` 값을 채운 뒤 `--upload`을 붙입니다.
+
+```bash
+python3 scripts/chunk_and_upload.py --mode both --upload
+```
+
+기존 행을 지우고 다시 적재하려면 `--reset`을 함께 사용합니다.
+
+```bash
+python3 scripts/chunk_and_upload.py --mode both --upload --reset
+```
+
+주의: `--reset`은 `TABLE_A`, `TABLE_B`에 지정된 테이블의 기존 행을 삭제한 뒤 다시 업로드합니다. 제출 검증용으로는 먼저 dry-run 결과를 확인하는 것이 안전합니다.
+
 ## 과제 요건 대응표
 
 | 과제 요구사항 | 구현 내용 | 구현 위치 | 충족 여부 |
 | :---- | :---- | :---- | :---- |
-| 본인 기관 양식과 유사한 10장 이내 문서 | 우체국금융개발원 채용공고 문서를 대상으로 질의응답 구성 | Supabase `posid_test`, `posid_test2` | 충족 |
-| 청킹 기법 활용 | A는 Semantic chunking, B는 Hierarchical chunking으로 비교 | `TABLE_A`, `TABLE_B`, `CHUNKING_A`, `CHUNKING_B` | 충족 |
-| Supabase Vector DB 적재 | Supabase에 적재된 두 vector table을 조회해 검색 수행 | `server.py`, `sql/setup_match_functions.sql` | 충족 |
+| 본인 기관 양식과 유사한 10장 이내 문서 | 우체국금융개발원 채용공고 문서를 대상으로 질의응답 구성 | `docs/source/posid_recruitment_notice.md` | 충족 |
+| 청킹 기법 활용 | A는 Semantic chunking, B는 Hierarchical chunking으로 비교 | `scripts/chunk_and_upload.py`, `CHUNKING_A`, `CHUNKING_B` | 충족 |
+| Supabase Vector DB 적재 | Supabase에 적재된 두 vector table을 조회해 검색 수행 | `server.py`, `scripts/chunk_and_upload.py`, `sql/setup_match_functions.sql` | 충족 |
 | Chat Model OpenRouter 활용 | OpenRouter Chat Completions API로 `openai/gpt-5-mini` 호출 | `server.py`의 `call_openrouter_chat_completions()` | 충족 |
 | Cohere Rerank 활용 | Advanced RAG에서 후보 청크를 Cohere `rerank-v3.5`로 재정렬 | `server.py`의 `cohere_rerank()` | 충족 |
 | Naive RAG | vector similarity 기준 Top K 청크를 바로 컨텍스트로 사용 | UI `RAG Mode: Naive`, `run_candidate()` | 충족 |
@@ -63,6 +90,8 @@
 4. Advanced RAG는 더 많은 후보 청크를 가져온 뒤 Cohere Rerank로 재정렬합니다.
 5. 각 테이블의 검색 결과만 컨텍스트로 사용해 OpenRouter의 `openai/gpt-5-mini`가 답변합니다.
 6. 두 답변, 유사도 또는 rerank 점수, 응답 시간, 근거 청크를 화면에서 나란히 비교합니다.
+
+원천 문서를 다시 적재해야 하는 경우 `scripts/chunk_and_upload.py`가 문서를 Semantic/Hierarchical 방식으로 나누고, OpenAI embedding을 생성한 뒤 `posid_test`, `posid_test2`에 업로드합니다.
 
 기본 검색 모드는 `RETRIEVAL_MODE=rest`라서 Supabase RPC 함수 없이 실행됩니다. `sql/setup_match_functions.sql`은 DB 내부 검색을 쓰고 싶을 때만 필요합니다.
 
@@ -115,7 +144,7 @@ GitHub에는 소스 코드만 올립니다. API 키가 들어 있는 `.env`는 �
 
 ```bash
 git init
-git add server.py public sql README.md .env.example .gitignore
+git add server.py public sql docs scripts README.md .env.example .gitignore render.yaml requirements.txt
 git commit -m "Add RAG chunking comparison app"
 git branch -M main
 git remote add origin https://github.com/<YOUR_ID>/<YOUR_REPO>.git
