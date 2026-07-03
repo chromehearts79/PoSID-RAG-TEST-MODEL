@@ -2,6 +2,9 @@
 
 `posid_test`와 `posid_test2`를 같은 질문으로 각각 검색하고, 각 검색 결과만으로 답변을 생성해 청킹 품질을 비교하는 로컬 서버입니다.
 
+- A: `posid_test` / Semantic chunking
+- B: `posid_test2` / Hierarchical chunking
+
 ## 구현 방식
 
 이 프로젝트는 Naive RAG 비교 도구입니다.

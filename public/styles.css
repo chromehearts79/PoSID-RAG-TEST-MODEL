@@ -403,6 +403,23 @@ button:disabled {
   background: linear-gradient(180deg, #76ffd0, #00a86f 58%, #006142);
 }
 
+.chunking-name {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  margin-right: 10px;
+  padding: 5px 10px;
+  border: 2px solid #090a0d;
+  border-radius: 4px;
+  background: linear-gradient(180deg, #fff2bf, #ffc247 58%, #ff8b20);
+  color: #15100a;
+  font-family: "Arial Black", Arial, sans-serif;
+  font-size: 13px;
+  font-weight: 900;
+  vertical-align: middle;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.62), 0 2px 0 #08090c;
+}
+
 h2 {
   display: inline;
   margin: 0;
@@ -588,6 +605,13 @@ h2 {
 
   .result-head {
     display: grid;
+  }
+
+  .chunking-name {
+    max-width: calc(100% - 52px);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   .statline {

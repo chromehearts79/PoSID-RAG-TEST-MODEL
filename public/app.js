@@ -58,6 +58,10 @@ function renderEmptyPanels(candidates) {
     .map(
       (candidate) => `
         <article class="result-panel empty">
+          <div class="result-title">
+            <span class="label-pill ${candidate.label === "A" ? "a" : "b"}">${escapeHtml(candidate.label)}</span>
+            <span class="chunking-name">${escapeHtml(candidate.chunking || "")}</span>
+          </div>
           <h2>${escapeHtml(candidate.table)}</h2>
           <p>${escapeHtml(candidate.rpc)}</p>
         </article>
@@ -68,11 +72,18 @@ function renderEmptyPanels(candidates) {
 
 function renderLoading() {
   metrics.hidden = true;
-  compareGrid.innerHTML = ["A", "B"]
+  const candidates = appConfig?.candidates || [
+    { label: "A", chunking: "Semantic" },
+    { label: "B", chunking: "Hierarchical" },
+  ];
+  compareGrid.innerHTML = candidates
     .map(
-      (label) => `
+      (candidate) => `
         <article class="result-panel empty">
-          <h2>${label}</h2>
+          <div class="result-title">
+            <span class="label-pill ${candidate.label === "A" ? "a" : "b"}">${escapeHtml(candidate.label)}</span>
+            <span class="chunking-name">${escapeHtml(candidate.chunking || "")}</span>
+          </div>
           <p>running</p>
         </article>
       `,
@@ -185,6 +196,7 @@ function renderPanel(result) {
         <div class="result-head">
           <div class="result-title">
             <span class="label-pill ${labelClass}">${escapeHtml(result.label)}</span>
+            <span class="chunking-name">${escapeHtml(result.chunking || "")}</span>
             <h2>${escapeHtml(result.table)}</h2>
             <p class="rpc-name">${escapeHtml(result.rpc)}</p>
           </div>
@@ -200,6 +212,7 @@ ${escapeHtml(JSON.stringify(result.error?.payload || {}, null, 2))}</div>
       <div class="result-head">
         <div class="result-title">
           <span class="label-pill ${labelClass}">${escapeHtml(result.label)}</span>
+          <span class="chunking-name">${escapeHtml(result.chunking || "")}</span>
           <h2>${escapeHtml(result.table)}</h2>
           <p class="rpc-name">${escapeHtml(result.retrieval_mode || "rpc")} · ${escapeHtml(result.rpc)} · ${escapeHtml(result.api_style)}</p>
         </div>

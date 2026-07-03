@@ -58,6 +58,7 @@ class Candidate:
     label: str
     table: str
     rpc: str
+    chunking: str
 
 
 class ExternalAPIError(RuntimeError):
@@ -72,8 +73,8 @@ class ExternalAPIError(RuntimeError):
 
 def config() -> dict[str, Any]:
     candidates = [
-        Candidate("A", env("TABLE_A", "posid_test"), env("RPC_A", "match_posid_test")),
-        Candidate("B", env("TABLE_B", "posid_test2"), env("RPC_B", "match_posid_test2")),
+        Candidate("A", env("TABLE_A", "posid_test"), env("RPC_A", "match_posid_test"), env("CHUNKING_A", "Semantic")),
+        Candidate("B", env("TABLE_B", "posid_test2"), env("RPC_B", "match_posid_test2"), env("CHUNKING_B", "Hierarchical")),
     ]
 
     supabase_key_present = bool(env("SUPABASE_SERVICE_ROLE_KEY") or env("SUPABASE_ANON_KEY"))
@@ -98,7 +99,12 @@ def config() -> dict[str, Any]:
             "max_table_rows": env_int("MAX_TABLE_ROWS", 1000),
         },
         "candidates": [
-            {"label": candidate.label, "table": candidate.table, "rpc": candidate.rpc}
+            {
+                "label": candidate.label,
+                "table": candidate.table,
+                "rpc": candidate.rpc,
+                "chunking": candidate.chunking,
+            }
             for candidate in candidates
         ],
     }
@@ -431,6 +437,7 @@ def run_candidate(candidate: Candidate, question: str, embedding: list[float], t
             "label": candidate.label,
             "table": candidate.table,
             "rpc": candidate.rpc,
+            "chunking": candidate.chunking,
             "retrieval_mode": retrieval_mode,
             "answer": answer,
             "chunks": chunks,
@@ -444,6 +451,7 @@ def run_candidate(candidate: Candidate, question: str, embedding: list[float], t
             "label": candidate.label,
             "table": candidate.table,
             "rpc": candidate.rpc,
+            "chunking": candidate.chunking,
             "ok": False,
             "error": exc.to_dict(),
             "chunks": [],
@@ -461,8 +469,8 @@ def ask(question: str, top_k: int) -> dict[str, Any]:
     started = time.perf_counter()
     embedding, embedding_ms = create_embedding(question)
     candidates = [
-        Candidate("A", env("TABLE_A", "posid_test"), env("RPC_A", "match_posid_test")),
-        Candidate("B", env("TABLE_B", "posid_test2"), env("RPC_B", "match_posid_test2")),
+        Candidate("A", env("TABLE_A", "posid_test"), env("RPC_A", "match_posid_test"), env("CHUNKING_A", "Semantic")),
+        Candidate("B", env("TABLE_B", "posid_test2"), env("RPC_B", "match_posid_test2"), env("CHUNKING_B", "Hierarchical")),
     ]
 
     results: list[dict[str, Any]] = []
